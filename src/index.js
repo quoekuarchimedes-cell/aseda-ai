@@ -1,2 +1,115 @@
-const html=`<!doctype html><html><head><meta name=viewport content="width=device-width,initial-scale=1"><title>Aseda AI</title><style>body{font-family:Arial;max-width:800px;margin:auto;padding:20px;background:#f6f7fb}h1{color:#6d28d9}textarea{width:100%;height:150px;padding:12px;border-radius:12px}button{background:#6d28d9;color:white;border:0;padding:12px 16px;margin:6px;border-radius:10px;cursor:pointer}#out{background:white;padding:16px;border-radius:12px;white-space:pre-wrap;margin-top:16px}</style></head><body><h1>Aseda AI</h1><p>Your friendly study helper</p><textarea id=t placeholder="Paste your notes or type a topic..."></textarea><br><button onclick="go('Explain simply')">Explain Simply</button><button onclick="go('Summarize')">Summarize</button><button onclick="go('Make a quiz with answers')">Quiz Me</button><div id=out>Your answer will appear here.</div><script>async function go(m){out.textContent='Thinking...';let r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:m,text:t.value})});let d=await r.json();out.textContent=d.answer||d.error}</script></body></html>`;
-export default{async fetch(req,env){let u=new URL(req.url);if(u.pathname=='/api'){let{mode,text}=await req.json();let r=await env.AI.run('@cf/meta/llama-3.1-8b-instruct-fast',{messages:[{role:'system',content:'You are Aseda AI, a friendly study helper. Use simple clear language.'},{role:'user',content:mode+': '+text}]});return Response.json({answer:r.response})}return new Response(html,{headers:{'Content-Type':'text/html'}})}};
+const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Aseda AI</title><link rel="manifest" href="/manifest.json"><meta name="theme-color" content="#131314"><link rel="icon" href="/icon.svg"><style>
+*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:#131314;color:#e3e3e3;height:100dvh;display:flex;overflow:hidden}
+body.light{background:#fff;color:#1f1f1f}
+#side{width:270px;background:#1e1f20;padding:16px;display:none;flex-direction:column;gap:10px;z-index:5}
+body.light #side{background:#f0f4f9}
+#side.open{display:flex}
+.sidebtn{background:#2a2b2c;color:inherit;border:0;padding:12px;border-radius:24px;text-align:left;cursor:pointer;font-size:15px}
+body.light .sidebtn{background:#e9eef6}
+.hist{padding:10px;border-radius:12px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hist:hover{background:#333537}
+main{flex:1;display:flex;flex-direction:column;min-width:0}
+header{display:flex;align-items:center;gap:12px;padding:14px 18px}
+.iconbtn{background:none;border:0;color:inherit;font-size:24px;cursor:pointer}
+.pill{border:1px solid #444746;background:#1e1f20;color:inherit;padding:9px 18px;border-radius:24px;font-size:16px;cursor:pointer}
+body.light .pill{background:#fff}
+.avatar{margin-left:auto;width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,#4285f4,#9b72cb,#d96570);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:bold}
+#chat{flex:1;overflow-y:auto;padding:20px;max-width:820px;width:100%;margin:auto}
+#hello{margin-top:12vh}
+#hello h1{font-size:44px;margin:0;background:linear-gradient(90deg,#4285f4,#9b72cb,#d96570);-webkit-background-clip:text;color:transparent}
+#hello p{font-size:28px;color:#8e918f;margin:6px 0 28px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.card{background:#1e1f20;border:0;color:inherit;text-align:left;padding:18px;border-radius:18px;cursor:pointer;font-size:15px;line-height:1.4}
+body.light .card{background:#f0f4f9}
+.msg{margin:22px 0;line-height:1.65;font-size:16px}
+.user{display:flex;justify-content:flex-end}
+.user div{background:#333537;padding:12px 18px;border-radius:24px 24px 6px 24px;max-width:85%;white-space:pre-wrap}
+body.light .user div{background:#e9eef6}
+.ai h3{margin:18px 0 6px}.ai p{margin:8px 0}.ai li{margin:5px 0}
+.actions button{background:none;border:0;color:#8e918f;cursor:pointer;font-size:18px;margin-right:8px}
+.dots span{display:inline-block;width:8px;height:8px;background:#9b72cb;border-radius:50%;margin-right:4px;animation:b 1s infinite}
+.dots span:nth-child(2){animation-delay:.15s}.dots span:nth-child(3){animation-delay:.3s}
+@keyframes b{50%{transform:translateY(-6px);opacity:.5}}
+#bottom{padding:8px 16px 18px;max-width:820px;width:100%;margin:auto}
+#modes{display:flex;gap:8px;overflow-x:auto;padding-bottom:10px}
+.chip{white-space:nowrap;border:1px solid #444746;background:transparent;color:inherit;padding:8px 14px;border-radius:20px;cursor:pointer}
+.chip.on{background:#c2e7ff;color:#001d35;border-color:#c2e7ff}
+#box{display:flex;align-items:flex-end;gap:6px;background:#1e1f20;border-radius:32px;padding:10px 12px}
+body.light #box{background:#f0f4f9}
+#t{flex:1;background:none;border:0;outline:0;color:inherit;font-size:17px;resize:none;max-height:140px;padding:10px 4px;font-family:inherit}
+#send{background:#a8c7fa;color:#062e6f;width:44px;height:44px;border-radius:50%;border:0;font-size:22px;cursor:pointer}
+.small{text-align:center;color:#8e918f;font-size:12px;margin-top:10px}
+@media(max-width:700px){#side{position:fixed;height:100%}#hello h1{font-size:36px}}
+</style></head><body>
+<aside id="side">
+<button class="iconbtn" onclick="side.classList.remove('open')">☰</button>
+<button class="sidebtn" onclick="newChat()">＋ New chat</button>
+<button class="sidebtn" onclick="document.body.classList.toggle('light')">🌙 Dark / Light</button>
+<button class="sidebtn" onclick="installApp()">⬇ Install Aseda AI</button>
+<div style="color:#8e918f;margin-top:10px">Recent</div><div id="history"></div>
+</aside>
+<main>
+<header><button class="iconbtn" onclick="side.classList.toggle('open')">☰</button>
+<button class="pill" onclick="newChat()">Aseda AI ▾</button><div class="avatar">A</div></header>
+<section id="chat">
+<div id="hello"><h1>Hello, student</h1><p>What shall we learn today?</p>
+<div class="cards">
+<button class="card" onclick="pick('Explain simply','Explain bioassay simply')">💡<br><br>Explain a topic simply</button>
+<button class="card" onclick="pick('Summarize','Summarize this: ')">📝<br><br>Summarize my notes</button>
+<button class="card" onclick="pick('Make a quiz with answers','Quiz me on photosynthesis')">❓<br><br>Quiz me for exams</button>
+<button class="card" onclick="pick('Make flashcards','Make flashcards on the heart')">🃏<br><br>Make flashcards</button>
+</div></div><div id="msgs"></div>
+</section>
+<div id="bottom">
+<div id="modes"></div>
+<div id="box">
+<button class="iconbtn" onclick="file.click()">＋</button>
+<input type="file" id="file" accept=".txt,.md" hidden>
+<textarea id="t" rows="1" placeholder="Ask Aseda AI"></textarea>
+<button class="iconbtn" onclick="voice()">🎤</button>
+<button id="send" onclick="go()">↑</button>
+</div><div class="small">Aseda AI can make mistakes. Check important answers.</div>
+</div></main>
+<script>
+let mode='Explain simply',installPrompt=null,lastAnswer='';
+let modes=['Explain simply','Summarize','Make a quiz with answers','Make flashcards','Give exam tips','Chat'];
+modes.forEach(m=>{let b=document.createElement('button');b.className='chip'+(m==mode?' on':'');b.textContent=m.replace('Make a quiz with answers','Quiz Me').replace('Make flashcards','Flashcards');b.onclick=()=>{mode=m;document.querySelectorAll('.chip').forEach(c=>c.classList.remove('on'));b.classList.add('on');t.focus()};modesEl.appendChild(b)});
+function pick(m,text){mode=m;t.value=text;t.focus()}
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+function md(s){return esc(s).replace(/^### (.*)$/gm,'<h3>$1</h3>').replace(/^## (.*)$/gm,'<h3>$1</h3>').replace(/\\*\\*(.*?)\\*\\*/g,'<b>$1</b>').replace(/^[-*] (.*)$/gm,'<li>$1</li>').replace(/\\n\\n/g,'</p><p>').replace(/\\n/g,'<br>')}
+function addUser(text){hello.style.display='none';msgs.innerHTML+='<div class="msg user"><div>'+esc(text)+'</div></div>';chat.scrollTop=chat.scrollHeight}
+function addAI(text){lastAnswer=text;let id='a'+Date.now();msgs.innerHTML+='<div class="msg ai"><p>'+md(text)+'</p><div class="actions"><button title="Copy" onclick="navigator.clipboard.writeText(lastAnswer);this.textContent=\\'✓\\'">⧉</button><button title="Download" onclick="download()">⬇</button><button title="Listen" onclick="speak()">🔊</button></div></div>';chat.scrollTop=chat.scrollHeight}
+function download(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lastAnswer],{type:'text/plain'}));a.download='aseda-ai-notes.txt';a.click()}
+function speak(){speechSynthesis.speak(new SpeechSynthesisUtterance(lastAnswer))}
+async function go(){let text=t.value.trim();if(!text)return;addUser(text);saveHist(text);t.value='';let load=document.createElement('div');load.className='msg dots';load.innerHTML='<span></span><span></span><span></span>';msgs.appendChild(load);chat.scrollTop=chat.scrollHeight;
+try{let r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:mode,text:text})});let d=await r.json();load.remove();addAI(d.answer||d.error||'No answer. Try again.')}catch(e){load.remove();addAI('Connection problem. Check your internet and try again.')}}
+t.addEventListener('keydown',e=>{if(e.key=='Enter'&&!e.shiftKey){e.preventDefault();go()}});
+file.onchange=async()=>{if(file.files[0]){t.value=await file.files[0].text();mode='Summarize';t.focus()}};
+function voice(){let R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){alert('Voice not supported on this browser');return}let r=new R();r.lang='en-GH';r.onresult=e=>t.value=e.results[0][0].transcript;r.start()}
+function saveHist(text){let h=JSON.parse(localStorage.getItem('aseda')||'[]');h.unshift(text);h=h.slice(0,15);localStorage.setItem('aseda',JSON.stringify(h));showHist()}
+function showHist(){let h=JSON.parse(localStorage.getItem('aseda')||'[]');history.innerHTML=h.map(x=>'<div class="hist" onclick="t.value=this.textContent;side.classList.remove(\\'open\\')">'+esc(x)+'</div>').join('')}
+function newChat(){msgs.innerHTML='';hello.style.display='block';t.value='';side.classList.remove('open')}
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e});
+function installApp(){if(installPrompt)installPrompt.prompt();else alert('Tap the browser menu, then Add to Home screen')}
+showHist();if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js');
+</script></body></html>`;
+const manifest = JSON.stringify({name:"Aseda AI",short_name:"Aseda AI",start_url:"/",display:"standalone",background_color:"#131314",theme_color:"#131314",icons:[{src:"/icon.svg",sizes:"any",type:"image/svg+xml"}]});
+const icon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="24" fill="#131314"/><text x="50" y="68" font-size="58" text-anchor="middle" fill="#a8c7fa" font-family="Arial" font-weight="bold">A</text></svg>`;
+const sw = `self.addEventListener('fetch',e=>{});`;
+export default {
+  async fetch(req, env) {
+    let u = new URL(req.url);
+    if (u.pathname == '/api') {
+      let {mode, text} = await req.json();
+      let r = await env.AI.run('@cf/meta/llama-3.1-8b-instruct-fast', {messages:[
+        {role:'system', content:'You are Aseda AI, a friendly study helper for Ghanaian students. Use simple clear language. Use short headings and bullet points where helpful.'},
+        {role:'user', content: mode + ': ' + text}
+      ]});
+      return Response.json({answer: r.response});
+    }
+    if (u.pathname == '/manifest.json') return new Response(manifest, {headers:{'Content-Type':'application/json'}});
+    if (u.pathname == '/icon.svg') return new Response(icon, {headers:{'Content-Type':'image/svg+xml'}});
+    if (u.pathname == '/sw.js') return new Response(sw, {headers:{'Content-Type':'text/javascript'}});
+    return new Response(html, {headers:{'Content-Type':'text/html'}});
+  }
+};
