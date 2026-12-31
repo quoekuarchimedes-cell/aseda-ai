@@ -70,7 +70,7 @@ body.light #box{background:#f0f4f9}
 <div id="fileChip"></div>
 <div id="box">
 <button class="iconbtn" onclick="file.click()">＋</button>
-<input type="file" id="file" accept=".txt,.md,.pdf,image/*" hidden>
+<input type="file" id="file" accept=".txt,.md,.pdf,image/*" hidden><input type="file" id="cam" accept="image/*" capture="environment"  onchange="file.files=this.files;file.dispatchEvent(new Event('change'))"hidden><button class="iconbtn" onclick="cam.click()">📷</button>
 <textarea id="t" rows="1" placeholder="Ask Aseda AI"></textarea>
 <button class="iconbtn" id="micBtn" onclick="voice()">🎤</button>
 <button id="send" onclick="go()">↑</button>
