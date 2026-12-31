@@ -1,4 +1,4 @@
-const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Aseda AI</title><link rel="manifest" href="/manifest.json"><meta name="theme-color" content="#131314"><link rel="icon" href="/icon.svg"><style>
+const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Aseda AI</title><link rel="manifest" href="/manifest.json"><meta name="theme-color" content="#131314"><link rel="icon" href="/icon.svg"><script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script><style>
 *{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:#131314;color:#e3e3e3;height:100dvh;display:flex;overflow:hidden}
 body.light{background:#fff;color:#1f1f1f}
 #side{width:270px;background:#1e1f20;padding:16px;display:none;flex-direction:column;gap:10px;z-index:5}
@@ -25,6 +25,7 @@ body.light .card{background:#f0f4f9}
 .user{display:flex;justify-content:flex-end}
 .user div{background:#333537;padding:12px 18px;border-radius:24px 24px 6px 24px;max-width:85%;white-space:pre-wrap}
 body.light .user div{background:#e9eef6}
+.user img{max-width:220px;border-radius:16px;display:block;margin-bottom:8px}
 .ai h3{margin:18px 0 6px}.ai p{margin:8px 0}.ai li{margin:5px 0}
 .actions button{background:none;border:0;color:#8e918f;cursor:pointer;font-size:18px;margin-right:8px}
 .dots span{display:inline-block;width:8px;height:8px;background:#9b72cb;border-radius:50%;margin-right:4px;animation:b 1s infinite}
@@ -34,6 +35,10 @@ body.light .user div{background:#e9eef6}
 #modes{display:flex;gap:8px;overflow-x:auto;padding-bottom:10px}
 .chip{white-space:nowrap;border:1px solid #444746;background:transparent;color:inherit;padding:8px 14px;border-radius:20px;cursor:pointer}
 .chip.on{background:#c2e7ff;color:#001d35;border-color:#c2e7ff}
+#fileChip{display:none;align-items:center;gap:10px;background:#1e1f20;border-radius:16px;padding:8px 12px;margin-bottom:8px;font-size:14px}
+body.light #fileChip{background:#f0f4f9}
+#fileChip img{width:44px;height:44px;object-fit:cover;border-radius:10px}
+#fileChip button{margin-left:auto;background:none;border:0;color:inherit;font-size:18px;cursor:pointer}
 #box{display:flex;align-items:flex-end;gap:6px;background:#1e1f20;border-radius:32px;padding:10px 12px}
 body.light #box{background:#f0f4f9}
 #t{flex:1;background:none;border:0;outline:0;color:inherit;font-size:17px;resize:none;max-height:140px;padding:10px 4px;font-family:inherit}
@@ -62,33 +67,42 @@ body.light #box{background:#f0f4f9}
 </section>
 <div id="bottom">
 <div id="modes"></div>
+<div id="fileChip"></div>
 <div id="box">
 <button class="iconbtn" onclick="file.click()">＋</button>
-<input type="file" id="file" accept=".txt,.md" hidden>
+<input type="file" id="file" accept=".txt,.md,.pdf,image/*" hidden>
 <textarea id="t" rows="1" placeholder="Ask Aseda AI"></textarea>
 <button class="iconbtn" id="micBtn" onclick="voice()">🎤</button>
 <button id="send" onclick="go()">↑</button>
 </div><div class="small">Aseda AI can make mistakes. Check important answers.</div>
 </div></main>
 <script>
-let mode='Explain simply',installPrompt=null,lastAnswer='',rec=null;
+let mode='Explain simply',installPrompt=null,lastAnswer='',rec=null,fileText='',imageData=null,fileName='';
 let modes=['Explain simply','Summarize','Make a quiz with answers','Make flashcards','Give exam tips','Chat'];
 modes.forEach(m=>{let b=document.createElement('button');b.className='chip'+(m==mode?' on':'');b.textContent=m.replace('Make a quiz with answers','Quiz Me').replace('Make flashcards','Flashcards');b.onclick=()=>{mode=m;document.querySelectorAll('.chip').forEach(c=>c.classList.remove('on'));b.classList.add('on');t.focus()};document.getElementById('modes').appendChild(b)});
 function pick(m,text){mode=m;t.value=text;t.focus()}
 function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;')}
 function md(s){return esc(s).replace(/^### (.*)$/gm,'<h3>$1</h3>').replace(/^## (.*)$/gm,'<h3>$1</h3>').replace(/\\*\\*(.*?)\\*\\*/g,'<b>$1</b>').replace(/^[-*] (.*)$/gm,'<li>$1</li>').replace(/\\n\\n/g,'</p><p>').replace(/\\n/g,'<br>')}
-function addUser(text){hello.style.display='none';msgs.innerHTML+='<div class="msg user"><div>'+esc(text)+'</div></div>';chat.scrollTop=chat.scrollHeight}
+function addUser(text,img){hello.style.display='none';msgs.innerHTML+='<div class="msg user"><div>'+(img?'<img src="'+img+'">':'')+esc(text)+'</div></div>';chat.scrollTop=chat.scrollHeight}
 function addAI(text){lastAnswer=text;msgs.innerHTML+='<div class="msg ai"><p>'+md(text)+'</p><div class="actions"><button title="Copy" onclick="navigator.clipboard.writeText(lastAnswer);this.textContent=\\'✓\\'">⧉</button><button title="Download" onclick="download()">⬇</button><button title="Listen / Stop" onclick="speak()">🔊</button></div></div>';chat.scrollTop=chat.scrollHeight}
 function download(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lastAnswer],{type:'text/plain'}));a.download='aseda-ai-notes.txt';a.click()}
 function speak(){if(speechSynthesis.speaking){speechSynthesis.cancel();return}speechSynthesis.speak(new SpeechSynthesisUtterance(lastAnswer))}
-async function go(){let text=t.value.trim();if(!text)return;addUser(text);saveHist(text);t.value='';let load=document.createElement('div');load.className='msg dots';load.innerHTML='<span></span><span></span><span></span>';msgs.appendChild(load);chat.scrollTop=chat.scrollHeight;
-try{let r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:mode,text:text})});let d=await r.json();load.remove();addAI(d.answer||d.error||'No answer. Try again.')}catch(e){load.remove();addAI('Connection problem. Check your internet and try again.')}}
+async function go(){let text=t.value.trim();if(!text&&!fileText&&!imageData)return;if(!text)text=imageData?'Explain this picture':'Summarize this file';addUser((fileName?'📎 '+fileName+'\\n':'')+text,imageData);saveHist(text);let sendText=text,sendFile=fileText,sendImg=imageData;t.value='';clearFile();let load=document.createElement('div');load.className='msg dots';load.innerHTML='<span></span><span></span><span></span>';msgs.appendChild(load);chat.scrollTop=chat.scrollHeight;
+try{let r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:mode,text:sendText,fileText:sendFile,image:sendImg})});let d=await r.json();load.remove();addAI(d.answer||d.error||'No answer. Try again.')}catch(e){load.remove();addAI('Connection problem. Check your internet and try again.')}}
 t.addEventListener('keydown',e=>{if(e.key=='Enter'&&!e.shiftKey){e.preventDefault();go()}});
-file.onchange=async()=>{if(file.files[0]){t.value=await file.files[0].text();mode='Summarize';t.focus()}};
+function showChip(label,img){fileChip.style.display='flex';fileChip.innerHTML=(img?'<img src="'+img+'">':'📄')+'<span>'+esc(label)+'</span><button onclick="clearFile()">✕</button>'}
+function clearFile(){fileText='';imageData=null;fileName='';file.value='';fileChip.style.display='none';fileChip.innerHTML=''}
+file.onchange=async()=>{let f=file.files[0];if(!f)return;fileName=f.name;showChip('Reading '+f.name+'...');
+try{
+if(f.type.startsWith('image/')){imageData=await new Promise(res=>{let r=new FileReader();r.onload=()=>res(r.result);r.readAsDataURL(f)});showChip(f.name,imageData)}
+else if(f.type=='application/pdf'||f.name.endsWith('.pdf')){pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';let pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;let out='';for(let i=1;i<=Math.min(pdf.numPages,20);i++){let page=await pdf.getPage(i);let c=await page.getTextContent();out+=c.items.map(x=>x.str).join(' ')+'\\n'}fileText=out;if(!fileText.trim()){showChip('No text found in this PDF. It may be scanned pictures.')}else showChip(f.name+' ('+pdf.numPages+' pages)')}
+else{fileText=await f.text();showChip(f.name)}
+}catch(e){showChip('Could not read that file. Try another one.')}
+t.focus()};
 function voice(){if(rec){rec.stop();return}let R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){alert('Voice not supported on this browser');return}rec=new R();rec.lang='en-GH';micBtn.textContent='⏹';rec.onresult=e=>t.value=e.results[0][0].transcript;rec.onend=()=>{rec=null;micBtn.textContent='🎤'};rec.onerror=()=>{rec=null;micBtn.textContent='🎤'};rec.start()}
 function saveHist(text){let h=JSON.parse(localStorage.getItem('aseda')||'[]');h.unshift(text);h=h.slice(0,15);localStorage.setItem('aseda',JSON.stringify(h));showHist()}
 function showHist(){let h=JSON.parse(localStorage.getItem('aseda')||'[]');history.innerHTML=h.map(x=>'<div class="hist" onclick="t.value=this.textContent;side.classList.remove(\\'open\\')">'+esc(x)+'</div>').join('')}
-function newChat(){msgs.innerHTML='';hello.style.display='block';t.value='';side.classList.remove('open')}
+function newChat(){msgs.innerHTML='';hello.style.display='block';t.value='';clearFile();side.classList.remove('open')}
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e});
 function installApp(){if(installPrompt)installPrompt.prompt();else alert('Tap the browser menu, then Add to Home screen')}
 showHist();if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js');
@@ -100,10 +114,18 @@ export default {
   async fetch(req, env) {
     let u = new URL(req.url);
     if (u.pathname == '/api') {
-      let {mode, text} = await req.json();
+      let {mode, text, fileText, image} = await req.json();
+      if (image) {
+        let b64 = image.split(',')[1];
+        let bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+        let r = await env.AI.run('@cf/llava-hf/llava-1.5-7b-hf', {image:[...bytes], prompt: mode + ': ' + text + '. Read any text in the picture and explain clearly for a student.'});
+        return Response.json({answer: r.description || r.response || 'I could not read that picture.'});
+      }
+      let prompt = mode + ': ' + text;
+      if (fileText) prompt += '\n\nFile content:\n' + fileText.slice(0, 12000);
       let r = await env.AI.run('@cf/meta/llama-3.1-8b-instruct-fast', {messages:[
         {role:'system', content:'You are Aseda AI, a friendly study helper for Ghanaian students. Use simple clear language. Use short headings and bullet points where helpful.'},
-        {role:'user', content: mode + ': ' + text}
+        {role:'user', content: prompt}
       ]});
       return Response.json({answer: r.response});
     }
