@@ -66,26 +66,26 @@ body.light #box{background:#f0f4f9}
 <button class="iconbtn" onclick="file.click()">＋</button>
 <input type="file" id="file" accept=".txt,.md" hidden>
 <textarea id="t" rows="1" placeholder="Ask Aseda AI"></textarea>
-<button class="iconbtn" onclick="voice()">🎤</button>
+<button class="iconbtn" id="micBtn" onclick="voice()">🎤</button>
 <button id="send" onclick="go()">↑</button>
 </div><div class="small">Aseda AI can make mistakes. Check important answers.</div>
 </div></main>
 <script>
-let mode='Explain simply',installPrompt=null,lastAnswer='';
+let mode='Explain simply',installPrompt=null,lastAnswer='',rec=null;
 let modes=['Explain simply','Summarize','Make a quiz with answers','Make flashcards','Give exam tips','Chat'];
-modes.forEach(m=>{let b=document.createElement('button');b.className='chip'+(m==mode?' on':'');b.textContent=m.replace('Make a quiz with answers','Quiz Me').replace('Make flashcards','Flashcards');b.onclick=()=>{mode=m;document.querySelectorAll('.chip').forEach(c=>c.classList.remove('on'));b.classList.add('on');t.focus()};modesEl.appendChild(b)});
+modes.forEach(m=>{let b=document.createElement('button');b.className='chip'+(m==mode?' on':'');b.textContent=m.replace('Make a quiz with answers','Quiz Me').replace('Make flashcards','Flashcards');b.onclick=()=>{mode=m;document.querySelectorAll('.chip').forEach(c=>c.classList.remove('on'));b.classList.add('on');t.focus()};document.getElementById('modes').appendChild(b)});
 function pick(m,text){mode=m;t.value=text;t.focus()}
 function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;')}
 function md(s){return esc(s).replace(/^### (.*)$/gm,'<h3>$1</h3>').replace(/^## (.*)$/gm,'<h3>$1</h3>').replace(/\\*\\*(.*?)\\*\\*/g,'<b>$1</b>').replace(/^[-*] (.*)$/gm,'<li>$1</li>').replace(/\\n\\n/g,'</p><p>').replace(/\\n/g,'<br>')}
 function addUser(text){hello.style.display='none';msgs.innerHTML+='<div class="msg user"><div>'+esc(text)+'</div></div>';chat.scrollTop=chat.scrollHeight}
-function addAI(text){lastAnswer=text;let id='a'+Date.now();msgs.innerHTML+='<div class="msg ai"><p>'+md(text)+'</p><div class="actions"><button title="Copy" onclick="navigator.clipboard.writeText(lastAnswer);this.textContent=\\'✓\\'">⧉</button><button title="Download" onclick="download()">⬇</button><button title="Listen" onclick="speak()">🔊</button></div></div>';chat.scrollTop=chat.scrollHeight}
+function addAI(text){lastAnswer=text;msgs.innerHTML+='<div class="msg ai"><p>'+md(text)+'</p><div class="actions"><button title="Copy" onclick="navigator.clipboard.writeText(lastAnswer);this.textContent=\\'✓\\'">⧉</button><button title="Download" onclick="download()">⬇</button><button title="Listen / Stop" onclick="speak()">🔊</button></div></div>';chat.scrollTop=chat.scrollHeight}
 function download(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lastAnswer],{type:'text/plain'}));a.download='aseda-ai-notes.txt';a.click()}
-function speak(){speechSynthesis.speak(new SpeechSynthesisUtterance(lastAnswer))}
+function speak(){if(speechSynthesis.speaking){speechSynthesis.cancel();return}speechSynthesis.speak(new SpeechSynthesisUtterance(lastAnswer))}
 async function go(){let text=t.value.trim();if(!text)return;addUser(text);saveHist(text);t.value='';let load=document.createElement('div');load.className='msg dots';load.innerHTML='<span></span><span></span><span></span>';msgs.appendChild(load);chat.scrollTop=chat.scrollHeight;
 try{let r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:mode,text:text})});let d=await r.json();load.remove();addAI(d.answer||d.error||'No answer. Try again.')}catch(e){load.remove();addAI('Connection problem. Check your internet and try again.')}}
 t.addEventListener('keydown',e=>{if(e.key=='Enter'&&!e.shiftKey){e.preventDefault();go()}});
 file.onchange=async()=>{if(file.files[0]){t.value=await file.files[0].text();mode='Summarize';t.focus()}};
-function voice(){let R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){alert('Voice not supported on this browser');return}let r=new R();r.lang='en-GH';r.onresult=e=>t.value=e.results[0][0].transcript;r.start()}
+function voice(){if(rec){rec.stop();return}let R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){alert('Voice not supported on this browser');return}rec=new R();rec.lang='en-GH';micBtn.textContent='⏹';rec.onresult=e=>t.value=e.results[0][0].transcript;rec.onend=()=>{rec=null;micBtn.textContent='🎤'};rec.onerror=()=>{rec=null;micBtn.textContent='🎤'};rec.start()}
 function saveHist(text){let h=JSON.parse(localStorage.getItem('aseda')||'[]');h.unshift(text);h=h.slice(0,15);localStorage.setItem('aseda',JSON.stringify(h));showHist()}
 function showHist(){let h=JSON.parse(localStorage.getItem('aseda')||'[]');history.innerHTML=h.map(x=>'<div class="hist" onclick="t.value=this.textContent;side.classList.remove(\\'open\\')">'+esc(x)+'</div>').join('')}
 function newChat(){msgs.innerHTML='';hello.style.display='block';t.value='';side.classList.remove('open')}
