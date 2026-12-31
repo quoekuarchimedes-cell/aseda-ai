@@ -78,17 +78,17 @@ body.light #box{background:#f0f4f9}
 </div></main>
 <script>
 let mode='Explain simply',installPrompt=null,lastAnswer='',rec=null,fileText='',imageData=null,fileName='';
-let modes=['Explain simply','Summarize','Make a quiz with answers','Make flashcards','Give exam tips','Chat'];
+let modes=['Explain simply','Summarize','Make a quiz with answers','Make flashcards','Give exam tips','Chat','Generate image'];
 modes.forEach(m=>{let b=document.createElement('button');b.className='chip'+(m==mode?' on':'');b.textContent=m.replace('Make a quiz with answers','Quiz Me').replace('Make flashcards','Flashcards');b.onclick=()=>{mode=m;document.querySelectorAll('.chip').forEach(c=>c.classList.remove('on'));b.classList.add('on');t.focus()};document.getElementById('modes').appendChild(b)});
 function pick(m,text){mode=m;t.value=text;t.focus()}
 function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;')}
 function md(s){return esc(s).replace(/^### (.*)$/gm,'<h3>$1</h3>').replace(/^## (.*)$/gm,'<h3>$1</h3>').replace(/\\*\\*(.*?)\\*\\*/g,'<b>$1</b>').replace(/^[-*] (.*)$/gm,'<li>$1</li>').replace(/\\n\\n/g,'</p><p>').replace(/\\n/g,'<br>')}
 function addUser(text,img){hello.style.display='none';msgs.innerHTML+='<div class="msg user"><div>'+(img?'<img src="'+img+'">':'')+esc(text)+'</div></div>';chat.scrollTop=chat.scrollHeight}
-function addAI(text){lastAnswer=text;msgs.innerHTML+='<div class="msg ai"><p>'+md(text)+'</p><div class="actions"><button title="Copy" onclick="navigator.clipboard.writeText(lastAnswer);this.textContent=\\'✓\\'">⧉</button><button title="Download" onclick="download()">⬇</button><button title="Listen / Stop" onclick="speak()">🔊</button></div></div>';chat.scrollTop=chat.scrollHeight}
+function addAI(text,img){lastAnswer=text;msgs.innerHTML+='<div class="msg ai">'+(img?'<img src="'+img+'" style="max-width:100%;border-radius:18px">':'')+'<p>'+md(text)+'</p><div class="actions"><button title="Copy" onclick="navigator.clipboard.writeText(lastAnswer);this.textContent=\'✓\'">⧉</button><button title="Download" onclick="download()">⬇</button><button title="Listen / Stop" onclick="speak()">🔊</button></div></div>';chat.scrollTop=chat.scrollHeight}
 function download(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lastAnswer],{type:'text/plain'}));a.download='aseda-ai-notes.txt';a.click()}
 function speak(){if(speechSynthesis.speaking){speechSynthesis.cancel();return}speechSynthesis.speak(new SpeechSynthesisUtterance(lastAnswer))}
 async function go(){let text=t.value.trim();if(!text&&!fileText&&!imageData)return;if(!text)text=imageData?'Explain this picture':'Summarize this file';addUser((fileName?'📎 '+fileName+'\\n':'')+text,imageData);saveHist(text);let sendText=text,sendFile=fileText,sendImg=imageData;t.value='';clearFile();let load=document.createElement('div');load.className='msg dots';load.innerHTML='<span></span><span></span><span></span>';msgs.appendChild(load);chat.scrollTop=chat.scrollHeight;
-try{let r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:mode,text:sendText,fileText:sendFile,image:sendImg})});let d=await r.json();load.remove();addAI(d.answer||d.error||'No answer. Try again.')}catch(e){load.remove();addAI('Connection problem. Check your internet and try again.')}}
+try{let r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:mode,text:sendText,fileText:sendFile,image:sendImg})});let d=await r.json();load.remove();addAI(d.answer||d.error||'No answer. Try again.',d.image)}catch(e){load.remove();addAI('Connection problem. Check your internet and try again.')}}
 t.addEventListener('keydown',e=>{if(e.key=='Enter'&&!e.shiftKey){e.preventDefault();go()}});
 function showChip(label,img){fileChip.style.display='flex';fileChip.innerHTML=(img?'<img src="'+img+'">':'📄')+'<span>'+esc(label)+'</span><button onclick="clearFile()">✕</button>'}
 function clearFile(){fileText='';imageData=null;fileName='';file.value='';fileChip.style.display='none';fileChip.innerHTML=''}
@@ -115,12 +115,8 @@ export default {
     let u = new URL(req.url);
     if (u.pathname == '/api') {
       let {mode, text, fileText, image} = await req.json();
-      if (image) {
-        let b64 = image.split(',')[1];
-        let bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
-        let r = await env.AI.run('@cf/llava-hf/llava-1.5-7b-hf', {image:[...bytes], prompt: mode + ': ' + text + '. Read any text in the picture and explain clearly for a student.'});
-        return Response.json({answer: r.description || r.response || 'I could not read that picture.'});
-      }
+      if(mode=='Generate image'||/^draw |^generate an image/i.test(text)){try{let g=await env.AI.run('@cf/black-forest-labs/flux-1-schnell',{prompt:text});return Response.json({answer:'Here is your image:',image:'data:image/png;base64,'+g.image})}catch(e){return Response.json({answer:'Image error: '+e.message})}}
+if(image){try{let ask=()=>env.AI.run('@cf/meta/llama-3.2-11b-vision-instruct',{messages:[{role:'user',content:[{type:'text',text:mode+': '+text+'. Read any text in the picture and explain clearly.'},{type:'image_url',image_url:{url:image}}]}]});let r;try{r=await ask()}catch(e){await env.AI.run('@cf/meta/llama-3.2-11b-vision-instruct',{prompt:'agree'});r=await ask()}return Response.json({answer:r.response||'I could not read that picture.'})}catch(e){return Response.json({answer:'Picture error: '+e.message})}}
       let prompt = mode + ': ' + text;
       if (fileText) prompt += '\n\nFile content:\n' + fileText.slice(0, 12000);
       let r = await env.AI.run('@cf/meta/llama-3.1-8b-instruct-fast', {messages:[
